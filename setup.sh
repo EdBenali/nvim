@@ -7,10 +7,16 @@ install_mac() {
         eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /usr/local/bin/brew shellenv)"
     fi
 
-    # Install nvim and dependancies
+    # Install nvim and dependancies, leaving any that are already installed at their current version
     # node and python are needed by mason to install the language servers,
     # tree-sitter-cli by nvim-treesitter to build the parsers
-    brew install neovim git ripgrep fd python tree-sitter-cli lua luarocks
+    export HOMEBREW_NO_INSTALL_UPGRADE=1
+    brew install neovim git ripgrep fd tree-sitter-cli lua luarocks
+
+    # Keep a Homebrew python already installed, so python3 is not moved to a newer version
+    if ! brew list --formula | grep -q '^python@'; then
+        brew install python
+    fi
 
     # Keep a node already on the PATH (e.g. from nvm)
     if ! command -v node >/dev/null 2>&1; then
