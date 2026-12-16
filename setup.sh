@@ -1,11 +1,11 @@
 #!/bin/bash
 
 # Install dependancies
-sudo apt install npm fd-find ripgrep build-essential libreadline-dev unzip python3-venv -y
 sudo apt update
+sudo apt install npm fd-find ripgrep build-essential libreadline-dev unzip python3-venv -y
 
 # Install Lua 5.4
-if [ ! -d ~/usr/local/lua ]; then
+if [ ! -f /usr/local/bin/lua ]; then
     curl -L -R -O https://www.lua.org/ftp/lua-5.4.7.tar.gz
     tar zxf lua-5.4.7.tar.gz
     cd lua-5.4.7
@@ -27,11 +27,13 @@ if [ ! -f /usr/local/bin/luarocks ]; then
     rm luarocks-3.11.1.tar.gz; rm luarocks-3.11.1 -r
 fi
 
-# Install nvim 0.10.0
-if [ ! -d ~/.local/share/nvim ]; then
-    curl -L -R -O https://github.com/neovim/neovim/releases/download/v0.10.0/nvim-linux64.tar.gz
-    tar xzvf nvim-linux64.tar.gz
-    ./nvim-linux64/bin/nvim
-    rm nvim-linux64.tar.gz; rm nvim-linux64 -r
+# Install nvim 0.13.0
+NVIM_ARCHIVE="nvim-linux-$(uname -m | sed 's/aarch64/arm64/')"
+if [ ! -x "/opt/$NVIM_ARCHIVE/bin/nvim" ]; then
+    curl -L -R -O "https://github.com/neovim/neovim/releases/download/v0.13.0/$NVIM_ARCHIVE.tar.gz"
+    sudo rm -rf "/opt/$NVIM_ARCHIVE"
+    sudo tar -C /opt -xzf "$NVIM_ARCHIVE.tar.gz"
+    sudo ln -sf "/opt/$NVIM_ARCHIVE/bin/nvim" /usr/local/bin/nvim
+    rm "$NVIM_ARCHIVE.tar.gz"
 fi
 
