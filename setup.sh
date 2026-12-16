@@ -1,39 +1,71 @@
 #!/bin/bash
 
-# Install dependancies
-sudo apt update
-sudo apt install npm fd-find ripgrep build-essential libreadline-dev unzip python3-venv -y
+install_mac() {
+    # Install Homebrew
+    if ! command -v brew >/dev/null 2>&1; then
+        /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+        eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /usr/local/bin/brew shellenv)"
+    fi
 
-# Install Lua 5.4
-if [ ! -f /usr/local/bin/lua ]; then
-    curl -L -R -O https://www.lua.org/ftp/lua-5.4.7.tar.gz
-    tar zxf lua-5.4.7.tar.gz
-    cd lua-5.4.7
-    make linux test
-    sudo make install
-    cd ..
-    rm lua-5.4.7.tar.gz; rm lua-5.4.7 -r
-fi
+    # Install nvim and dependancies
+    # node and python are needed by mason to install the language servers,
+    # tree-sitter-cli by nvim-treesitter to build the parsers
+    brew install neovim git ripgrep fd python tree-sitter-cli lua luarocks
 
-# Install LuaRocks 3.11.1
-if [ ! -f /usr/local/bin/luarocks ]; then
-    wget https://luarocks.org/releases/luarocks-3.11.1.tar.gz
-    tar zxpf luarocks-3.11.1.tar.gz
-    cd luarocks-3.11.1
-    ./configure --with-lua-include=/usr/local/include
-    make 
-    sudo make install
-    cd ..
-    rm luarocks-3.11.1.tar.gz; rm luarocks-3.11.1 -r
-fi
+    # Keep a node already on the PATH (e.g. from nvm)
+    if ! command -v node >/dev/null 2>&1; then
+        brew install node
+    fi
+}
 
-# Install nvim 0.13.0
-NVIM_ARCHIVE="nvim-linux-$(uname -m | sed 's/aarch64/arm64/')"
-if [ ! -x "/opt/$NVIM_ARCHIVE/bin/nvim" ]; then
-    curl -L -R -O "https://github.com/neovim/neovim/releases/download/v0.13.0/$NVIM_ARCHIVE.tar.gz"
-    sudo rm -rf "/opt/$NVIM_ARCHIVE"
-    sudo tar -C /opt -xzf "$NVIM_ARCHIVE.tar.gz"
-    sudo ln -sf "/opt/$NVIM_ARCHIVE/bin/nvim" /usr/local/bin/nvim
-    rm "$NVIM_ARCHIVE.tar.gz"
-fi
+install_linux() {
+    # Install dependancies
+    sudo apt update
+    sudo apt install npm fd-find ripgrep build-essential libreadline-dev unzip python3-venv -y
+    sudo npm install -g tree-sitter-cli
 
+    # Install Lua 5.4
+    if [ ! -f /usr/local/bin/lua ]; then
+        curl -L -R -O https://www.lua.org/ftp/lua-5.4.7.tar.gz
+        tar zxf lua-5.4.7.tar.gz
+        cd lua-5.4.7
+        make linux test
+        sudo make install
+        cd ..
+        rm lua-5.4.7.tar.gz; rm lua-5.4.7 -r
+    fi
+
+    # Install LuaRocks 3.11.1
+    if [ ! -f /usr/local/bin/luarocks ]; then
+        wget https://luarocks.org/releases/luarocks-3.11.1.tar.gz
+        tar zxpf luarocks-3.11.1.tar.gz
+        cd luarocks-3.11.1
+        ./configure --with-lua-include=/usr/local/include
+        make
+        sudo make install
+        cd ..
+        rm luarocks-3.11.1.tar.gz; rm luarocks-3.11.1 -r
+    fi
+
+    # Install nvim 0.13.0
+    NVIM_ARCHIVE="nvim-linux-$(uname -m | sed 's/aarch64/arm64/')"
+    if [ ! -x "/opt/$NVIM_ARCHIVE/bin/nvim" ]; then
+        curl -L -R -O "https://github.com/neovim/neovim/releases/download/v0.13.0/$NVIM_ARCHIVE.tar.gz"
+        sudo rm -rf "/opt/$NVIM_ARCHIVE"
+        sudo tar -C /opt -xzf "$NVIM_ARCHIVE.tar.gz"
+        sudo ln -sf "/opt/$NVIM_ARCHIVE/bin/nvim" /usr/local/bin/nvim
+        rm "$NVIM_ARCHIVE.tar.gz"
+    fi
+}
+
+case "$(uname -s)" in
+    Darwin) install_mac ;;
+    Linux) install_linux ;;
+    *) echo "Unsupported OS: $(uname -s)" >&2; exit 1 ;;
+esac
+
+# Install the plugins pinned in lazy-lock.json, then the language servers
+nvim --headless "+Lazy! restore" +qa
+nvim --headless \
+    -c "MasonInstall pyrefly ruff vtsls biome rust-analyzer lua-language-server bash-language-server clangd" \
+    -c qall

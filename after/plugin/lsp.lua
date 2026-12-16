@@ -18,37 +18,115 @@ vim.api.nvim_create_autocmd('LspAttach', {
 
 local lsp_capabilities = require('cmp_nvim_lsp').default_capabilities()
 
-require('mason').setup({})
-require('mason-lspconfig').setup({
-  ensure_installed = {'rust_analyzer', 'pylsp', 'lua_ls', 'bashls', 'clangd'},
-  handlers = {
-    function(server_name)
-      require('lspconfig')[server_name].setup({
-        capabilities = lsp_capabilities,
-      })
-    end,
-    lua_ls = function()
-      require('lspconfig').lua_ls.setup({
-        capabilities = lsp_capabilities,
-        settings = {
-          Lua = {
-            runtime = {
-              version = 'LuaJIT'
-            },
-            diagnostics = {
-              globals = {'vim'},
-            },
-            workspace = {
-              library = {
-                vim.env.VIMRUNTIME,
-              }
-            }
-          }
+vim.lsp.config('*', {
+  capabilities = lsp_capabilities,
+})
+
+local js_root_markers = {'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'bun.lock', 'bun.lockb', '.git'}
+local js_filetypes = {'javascript', 'javascriptreact', 'typescript', 'typescriptreact'}
+
+local function project_bin(root, relative_path)
+  local path = root and (root .. '/' .. relative_path)
+  if path and vim.fn.executable(path) == 1 then
+    return path
+  end
+end
+
+local function typescript_major(root)
+  local package_json = root .. '/node_modules/typescript/package.json'
+  if vim.fn.filereadable(package_json) == 0 then
+    return nil
+  end
+  local ok, package = pcall(vim.json.decode, table.concat(vim.fn.readfile(package_json), '\n'))
+  if not ok or type(package.version) ~= 'string' then
+    return nil
+  end
+  return tonumber(package.version:match('^(%d+)'))
+end
+
+local function uses_native_typescript(root)
+  local major = typescript_major(root)
+  return major ~= nil and major >= 7
+end
+
+-- TypeScript 7 has no tsserver, so the project's own compiler is the language server.
+vim.lsp.config('tsgo', {
+  cmd = function(dispatchers, config)
+    local tsc = project_bin(config.root_dir, 'node_modules/.bin/tsc')
+    return vim.lsp.rpc.start({tsc, '--lsp', '--stdio'}, dispatchers, {cwd = config.root_dir})
+  end,
+  filetypes = js_filetypes,
+  root_dir = function(bufnr, on_dir)
+    local root = vim.fs.root(bufnr, js_root_markers)
+    if root and uses_native_typescript(root) then
+      on_dir(root)
+    end
+  end,
+})
+
+vim.lsp.config('vtsls', {
+  filetypes = js_filetypes,
+  root_dir = function(bufnr, on_dir)
+    local root = vim.fs.root(bufnr, js_root_markers)
+    if root and not uses_native_typescript(root) then
+      on_dir(root)
+    end
+  end,
+})
+
+vim.lsp.config('biome', {
+  cmd = function(dispatchers, config)
+    local biome = project_bin(config.root_dir, 'node_modules/.bin/biome') or 'biome'
+    return vim.lsp.rpc.start({biome, 'lsp-proxy'}, dispatchers, {cwd = config.root_dir})
+  end,
+})
+
+vim.lsp.config('pyrefly', {
+  cmd = function(dispatchers, config)
+    local pyrefly = project_bin(config.root_dir, '.venv/bin/pyrefly') or 'pyrefly'
+    return vim.lsp.rpc.start({pyrefly, 'lsp'}, dispatchers, {cwd = config.root_dir})
+  end,
+})
+
+vim.lsp.config('ruff', {
+  cmd = function(dispatchers, config)
+    local ruff = project_bin(config.root_dir, '.venv/bin/ruff') or 'ruff'
+    return vim.lsp.rpc.start({ruff, 'server'}, dispatchers, {cwd = config.root_dir})
+  end,
+  on_attach = function(client)
+    client.server_capabilities.hoverProvider = false
+  end,
+})
+
+vim.lsp.config('lua_ls', {
+  settings = {
+    Lua = {
+      runtime = {
+        version = 'LuaJIT'
+      },
+      diagnostics = {
+        globals = {'vim'},
+      },
+      workspace = {
+        library = {
+          vim.env.VIMRUNTIME,
         }
-      })
-    end,
+      }
+    }
   }
 })
+
+require('mason').setup({})
+require('mason-lspconfig').setup({
+  ensure_installed = {
+    'pyrefly', 'ruff',
+    'vtsls', 'biome',
+    'rust_analyzer', 'lua_ls', 'bashls', 'clangd',
+  },
+  automatic_enable = true,
+})
+
+vim.lsp.enable('tsgo')
 
 local cmp = require('cmp')
 local cmp_select = {behavior = cmp.SelectBehavior.Select}
