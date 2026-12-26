@@ -64,9 +64,25 @@ install_linux() {
     fi
 }
 
+install_arch() {
+    # --needed skips packages that are already up to date
+    sudo pacman -Syu --needed --noconfirm \
+        neovim git ripgrep fd tree-sitter-cli lua luarocks \
+        nodejs npm python base-devel unzip curl wget || exit 1
+}
+
 case "$(uname -s)" in
     Darwin) install_mac ;;
-    Linux) install_linux ;;
+    Linux)
+        if [ -f /etc/arch-release ]; then
+            install_arch
+        elif command -v apt >/dev/null 2>&1; then
+            install_linux
+        else
+            echo "Unsupported Linux distro: needs apt or Arch" >&2
+            exit 1
+        fi
+        ;;
     *) echo "Unsupported OS: $(uname -s)" >&2; exit 1 ;;
 esac
 
