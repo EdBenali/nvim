@@ -2,6 +2,7 @@ vim.api.nvim_create_autocmd('LspAttach', {
   group = vim.api.nvim_create_augroup('user_lsp_attach', {clear = true}),
   callback = function(event)
     local opts = {buffer = event.buf}
+    local luasnip = require('luasnip')
 
     vim.keymap.set('n', 'gd', function() vim.lsp.buf.definition() end, opts)
     vim.keymap.set('n', 'K', function() vim.lsp.buf.hover() end, opts)
@@ -12,8 +13,9 @@ vim.api.nvim_create_autocmd('LspAttach', {
     vim.keymap.set('n', '<leader>vca', function() vim.lsp.buf.code_action() end, opts)
     vim.keymap.set('n', '<leader>vrr', function() vim.lsp.buf.references() end, opts)
     vim.keymap.set('n', '<leader>vrn', function() vim.lsp.buf.rename() end, opts)
-    vim.keymap.set('i', '<C-h>', function() vim.lsp.buf.signature_help() end, opts)
-  end,
+    vim.keymap.set({'i', 's'}, '<C-l>', function() luasnip.jump(1) end)
+    vim.keymap.set({'i', 's'}, '<C-j>', function() luasnip.jump(-1) end)
+end,
 })
 
 local lsp_capabilities = require('cmp_nvim_lsp').default_capabilities()
@@ -152,5 +154,28 @@ cmp.setup({
     expand = function(args)
       require('luasnip').lsp_expand(args.body)
     end,
+  },
+})
+
+-- Format on save
+local formatters = { ruff = true, biome = true, rust_analyzer = true }
+
+vim.api.nvim_create_autocmd('BufWritePre', {
+  group = vim.api.nvim_create_augroup('user_format_on_save', {clear = true}),
+  callback = function(event)
+    local filter = function(client) return formatters[client.name] == true end
+    local clients = vim.lsp.get_clients({bufnr = event.buf, method = 'textDocument/formatting'})
+    if vim.iter(clients):any(filter) then
+      vim.lsp.buf.format({bufnr = event.buf, filter = filter, timeout_ms = 2000})
+    end
+  end,
+})
+
+-- Use clippy for Rust checks
+vim.lsp.config('rust_analyzer', {
+  settings = {
+    ['rust-analyzer'] = {
+      check = { command = 'clippy' },
+    },
   },
 })

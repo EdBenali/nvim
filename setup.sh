@@ -27,7 +27,7 @@ install_mac() {
 install_linux() {
     # Install dependancies
     sudo apt update
-    sudo apt install npm fd-find ripgrep build-essential libreadline-dev unzip python3-venv -y
+    sudo apt install npm fd-find ripgrep build-essential libreadline-dev unzip python3-venv wl-clipboard -y 
     sudo npm install -g tree-sitter-cli
 
     # Install Lua 5.4
@@ -68,7 +68,7 @@ install_arch() {
     # --needed skips packages that are already up to date
     sudo pacman -Syu --needed --noconfirm \
         neovim git ripgrep fd tree-sitter-cli lua luarocks \
-        nodejs npm python base-devel unzip curl wget || exit 1
+        nodejs npm python base-devel unzip curl wget wl-clipboard || exit 1
 }
 
 case "$(uname -s)" in
